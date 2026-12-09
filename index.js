@@ -2,7 +2,7 @@ import { getPlatformInfo } from "./platform-detection.js";
 const CAPS_LOCK = "CapsLock";
 const onCapsChangeCallbacks = [];
 let capsState = false;
-const states = [];
+let lastEventTimestamp = 0;
 export const { os, isMobile } = getPlatformInfo();
 if (os !== "Unknown") {
     function getCapsLockModifierState(event) {
@@ -89,7 +89,10 @@ if (os !== "Unknown") {
         Mac: createMacHandlers,
     };
     const { onKeydown, onKeyup, onMouse } = platformHandlers[os]();
-    function setCapsState(newCapsState) {
+    function setCapsState(newCapsState, timestamp) {
+        if (timestamp < lastEventTimestamp):
+            return;
+        lastEventTimestamp = timestamp;
         if (newCapsState === null)
             return;
         if (capsState !== newCapsState) {
@@ -100,9 +103,7 @@ if (os !== "Unknown") {
     if (onMouse !== "skip") {
         mouseEventsToUpdateOn.forEach((eventType) => {
             document.addEventListener(eventType, (event) => {
-                const state = onMouse(event);
-                console.log(`Mouse event state: ${state}`);
-                setCapsState(state);
+                setCapsState(onMouse(event), event.timeStamp);
             }, { passive: true });
         });
     }
@@ -110,9 +111,7 @@ if (os !== "Unknown") {
         document.addEventListener(type, (event) => {
             if (!(event instanceof KeyboardEvent))
                 return;
-            const state = handler(event);
-            console.log(`Keyboard event state: ${state}`);
-            setCapsState(state);
+            setCapsState(handler(event), event.timeStamp);
         });
     }
     addKeyboardListener("keydown", onKeydown);
