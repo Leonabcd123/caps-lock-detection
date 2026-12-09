@@ -8,7 +8,6 @@ if (os !== "Unknown") {
         return event.getModifierState(CAPS_LOCK);
     }
     const mouseEventsToUpdateOn = ["mousedown", "mousemove", "wheel"];
-    let lastEventTimestamp = 0;
     function createWindowsHandlers() {
         return {
             onKeydown: getCapsLockModifierState,
@@ -71,10 +70,8 @@ if (os !== "Unknown") {
         Mac: createMacHandlers,
     };
     const { onKeydown, onKeyup, onMouse } = platformHandlers[os]();
-    function setCapsState(newCapsState, timestamp) {
-        if (timestamp < lastEventTimestamp)
-            return;
-        lastEventTimestamp = timestamp;
+    function setCapsState(newCapsState, event) {
+        console.log(event);
         if (newCapsState === null || newCapsState === capsState)
             return;
         capsState = newCapsState;
@@ -83,7 +80,7 @@ if (os !== "Unknown") {
     if (onMouse) {
         mouseEventsToUpdateOn.forEach((eventType) => {
             document.addEventListener(eventType, (event) => {
-                setCapsState(onMouse(event), event.timeStamp);
+                setCapsState(onMouse(event), event);
             }, { passive: true });
         });
     }
@@ -91,7 +88,7 @@ if (os !== "Unknown") {
         document.addEventListener(type, (event) => {
             if (!(event instanceof KeyboardEvent))
                 return;
-            setCapsState(handler(event), event.timeStamp);
+            setCapsState(handler(event), event);
         });
     }
     addKeyboardListener("keydown", onKeydown);
