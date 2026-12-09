@@ -107,7 +107,9 @@ if (os !== "Unknown") {
         document.addEventListener(type, (event) => {
             if (!(event instanceof KeyboardEvent))
                 return;
-            setCapsState(handler(event));
+            const state = handler(event)
+            console.log("Keyboard event state: ": state)
+            setCapsState(state);
         });
     }
     addKeyboardListener("keydown", onKeydown);
