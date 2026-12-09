@@ -49,7 +49,7 @@ if (os !== "Unknown") {
             },
             onMouse: (event) => {
                 const currentCapsState = getCapsLockModifierState(event);
-                if (!isMobile || !currentCapsState) {
+                if ((!isMobile || !currentCapsState) && !disableCapsOnCapsKeyup) {
                     return currentCapsState;
                 }
                 return null;
