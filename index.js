@@ -38,9 +38,6 @@ if (os !== "Unknown") {
             },
             onMouse: (event) => {
                 const currentCapsState = getCapsLockModifierState(event);
-                if (!currentCapsState) {
-                    console.warn("OFF");
-                }
                 if (!isMobile || !currentCapsState) {
                     return currentCapsState;
                 }
