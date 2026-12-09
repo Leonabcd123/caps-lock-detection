@@ -89,10 +89,11 @@ if (os !== "Unknown") {
         Mac: createMacHandlers,
     };
     const { onKeydown, onKeyup, onMouse } = platformHandlers[os]();
-    function setCapsState(newCapsState, timestamp) {
-        if (timestamp < lastEventTimestamp):
+    function setCapsState(newCapsState, event) {
+        console.log(event)
+        if (event.timeStamp < lastEventTimestamp):
             return;
-        lastEventTimestamp = timestamp;
+        lastEventTimestamp = event.timeStamp;
         if (newCapsState === null)
             return;
         if (capsState !== newCapsState) {
@@ -103,7 +104,7 @@ if (os !== "Unknown") {
     if (onMouse !== "skip") {
         mouseEventsToUpdateOn.forEach((eventType) => {
             document.addEventListener(eventType, (event) => {
-                setCapsState(onMouse(event), event.timeStamp);
+                setCapsState(onMouse(event), event);
             }, { passive: true });
         });
     }
@@ -111,7 +112,7 @@ if (os !== "Unknown") {
         document.addEventListener(type, (event) => {
             if (!(event instanceof KeyboardEvent))
                 return;
-            setCapsState(handler(event), event.timeStamp);
+            setCapsState(handler(event), event);
         });
     }
     addKeyboardListener("keydown", onKeydown);
