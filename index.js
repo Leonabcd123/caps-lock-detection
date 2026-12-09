@@ -2,6 +2,7 @@ import { getPlatformInfo } from "./platform-detection.js";
 const CAPS_LOCK = "CapsLock";
 const onCapsChangeCallbacks = [];
 let capsState = false;
+const states = [];
 export const { os, isMobile } = getPlatformInfo();
 if (os !== "Unknown") {
     function getCapsLockModifierState(event) {
@@ -99,7 +100,9 @@ if (os !== "Unknown") {
     if (onMouse !== "skip") {
         mouseEventsToUpdateOn.forEach((eventType) => {
             document.addEventListener(eventType, (event) => {
-                setCapsState(onMouse(event));
+                const state = onMouse(event);
+                console.log(`Mouse event state: ${state}`);
+                setCapsState(state);
             }, { passive: true });
         });
     }
