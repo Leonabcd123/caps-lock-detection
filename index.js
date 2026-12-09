@@ -90,7 +90,7 @@ if (os !== "Unknown") {
     };
     const { onKeydown, onKeyup, onMouse } = platformHandlers[os]();
     function setCapsState(newCapsState, event) {
-        console.log(event)
+        console.log(event);
         if (event.timeStamp < lastEventTimestamp):
             return;
         lastEventTimestamp = event.timeStamp;
