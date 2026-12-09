@@ -2,54 +2,43 @@ import { getPlatformInfo } from "./platform-detection.js";
 const CAPS_LOCK = "CapsLock";
 const onCapsChangeCallbacks = [];
 let capsState = false;
-let lastEventTimestamp = 0;
 export const { os, isMobile } = getPlatformInfo();
 if (os !== "Unknown") {
     function getCapsLockModifierState(event) {
         return event.getModifierState(CAPS_LOCK);
     }
     const mouseEventsToUpdateOn = ["mousedown", "mousemove", "wheel"];
-    const windowsHandler = (event) => {
-        return getCapsLockModifierState(event);
-    };
+    let lastEventTimestamp = 0;
     function createWindowsHandlers() {
         return {
-            onKeydown: windowsHandler,
-            onKeyup: windowsHandler,
-            onMouse: windowsHandler,
+            onKeydown: getCapsLockModifierState,
+            onKeyup: getCapsLockModifierState,
+            onMouse: getCapsLockModifierState,
         };
     }
     function createLinuxHandlers() {
         let disableCapsOnCapsKeyup = false;
         return {
             onKeydown: (event) => {
-                if (event.key === CAPS_LOCK && disableCapsOnCapsKeyup) {
-                    disableCapsOnCapsKeyup = false;
-                }
-                if (event.key === CAPS_LOCK) {
-                    const flippedCapsState = !getCapsLockModifierState(event);
-                    if (flippedCapsState) {
-                        return true;
-                    }
-                    else {
-                        disableCapsOnCapsKeyup = true;
-                    }
-                }
-                return null;
+                if (event.key !== CAPS_LOCK)
+                    return null;
+                const isEnabling = !getCapsLockModifierState(event);
+                disableCapsOnCapsKeyup = !isEnabling;
+                return isEnabling ? true : null;
             },
             onKeyup: (event) => {
-                if (event.key === CAPS_LOCK && disableCapsOnCapsKeyup) {
+                if (event.key === CAPS_LOCK) {
+                    const shouldDisable = disableCapsOnCapsKeyup;
                     disableCapsOnCapsKeyup = false;
-                    return false;
+                    return shouldDisable ? false : null;
                 }
-                if (event.key !== CAPS_LOCK && event.key !== "Unidentified") {
-                    return getCapsLockModifierState(event);
-                }
-                return null;
+                return event.key === "Unidentified"
+                    ? null
+                    : getCapsLockModifierState(event);
             },
             onMouse: (event) => {
                 const currentCapsState = getCapsLockModifierState(event);
-                if ((!isMobile || !currentCapsState) && !disableCapsOnCapsKeyup) {
+                if (!isMobile || !currentCapsState) {
                     return currentCapsState;
                 }
                 return null;
@@ -60,10 +49,7 @@ if (os !== "Unknown") {
         let isSendingCapsLockState = !isMobile;
         return {
             onKeydown: (event) => {
-                if (event.key === CAPS_LOCK) {
-                    return getCapsLockModifierState(event);
-                }
-                return null;
+                return event.key === CAPS_LOCK ? getCapsLockModifierState(event) : null;
             },
             onKeyup: (event) => {
                 if (event.key === CAPS_LOCK) {
@@ -76,11 +62,7 @@ if (os !== "Unknown") {
                 }
                 return null;
             },
-            onMouse: isMobile
-                ? "skip"
-                : (event) => {
-                    return getCapsLockModifierState(event);
-                },
+            onMouse: isMobile ? undefined : getCapsLockModifierState,
         };
     }
     const platformHandlers = {
@@ -89,23 +71,19 @@ if (os !== "Unknown") {
         Mac: createMacHandlers,
     };
     const { onKeydown, onKeyup, onMouse } = platformHandlers[os]();
-    function setCapsState(newCapsState, event) {
-        console.log(event);
-        if (event.timeStamp < lastEventTimestamp) {
+    function setCapsState(newCapsState, timestamp) {
+        if (timestamp < lastEventTimestamp)
             return;
-        }
-        lastEventTimestamp = event.timeStamp;
-        if (newCapsState === null)
+        lastEventTimestamp = timestamp;
+        if (newCapsState === null || newCapsState === capsState)
             return;
-        if (capsState !== newCapsState) {
-            capsState = newCapsState;
-            onCapsChangeCallbacks.forEach((callback) => callback(capsState));
-        }
+        capsState = newCapsState;
+        onCapsChangeCallbacks.forEach((callback) => callback(capsState));
     }
-    if (onMouse !== "skip") {
+    if (onMouse) {
         mouseEventsToUpdateOn.forEach((eventType) => {
             document.addEventListener(eventType, (event) => {
-                setCapsState(onMouse(event), event);
+                setCapsState(onMouse(event), event.timeStamp);
             }, { passive: true });
         });
     }
@@ -113,7 +91,7 @@ if (os !== "Unknown") {
         document.addEventListener(type, (event) => {
             if (!(event instanceof KeyboardEvent))
                 return;
-            setCapsState(handler(event), event);
+            setCapsState(handler(event), event.timeStamp);
         });
     }
     addKeyboardListener("keydown", onKeydown);
