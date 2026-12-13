@@ -1,57 +1,139 @@
 <!DOCTYPE html>
-<html>
-<style type="text/css">
-    body {
-        background-color: #1a1a1a;
-        color: #ffffff;
-    }
-    
-    #header:after {
-        content: 'off';
-    }
-
-    #header.capslock:after {
-        content: 'on';
-        background: red;
-    }
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caps Lock detection test</title>
+<style>
+    body { background-color: #1a1a1a; color: #fff; font-family: sans-serif; padding: 0 12px 40px; }
+    pre { background: #111; border: 1px solid #333; padding: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+    #logs { max-height: 320px; overflow-y: auto; }
+    #header #state::after { content: "off"; }
+    #header.capslock #state::after { content: "on"; background: red; padding: 0 6px; }
+    button { margin-right: 8px; padding: 6px 12px; }
+    input, textarea { margin: 4px 0; }
 </style>
+</head>
+<body>
+    <h1 id="header">Caps Lock is <span id="state"></span></h1>
+
+    <button id="copy">Copy report</button>
+    <button id="clear">Clear log</button>
+    <span id="copyStatus"></span><br><br>
+
+    <textarea placeholder="Type here"></textarea><br>
+    <input type="text" autocomplete="username" placeholder="username"><br>
+    <input type="password" autocomplete="current-password" placeholder="password"><br>
+
+    <h2>Detection inputs</h2>
+    <pre id="info"></pre>
+
+    <h2>Event log</h2>
+    <pre id="logs"></pre>
+
 <script type="module">
-    import { onCapsLockChange, os } from "./index.js";
+    import * as lib from "./index.js";
 
-    logs.innerText += `\nOS: ${os}`;
-    logs.innerText += `\nUser Agent: ${navigator.userAgent}`;
-    logs.innerText += `\nPlatform: ${navigator.platform}`;
-    logs.innerText += `\noscpu: ${navigator.oscpu}`;
-    logs.innerText += `\nAndroid: ${/Android/i.test(navigator.userAgentData?.platform)}`;
-    logs.innerText += `\nMobile: ${navigator.userAgentData?.mobile}`;
-    logs.innerText += `\nPlatform (user agent): ${navigator.userAgentData?.platform}`;
-    logs.innerText += `\nMax Touch Points: ${navigator.maxTouchPoints}`;
-    logs.innerText += `\nGPU: ${navigator.gpu}`;
-    logs.innerText += `\nNothing19`;
-    
-    onCapsLockChange((caps) => {
-        console.log("capslock is ", caps ? "on" : "off");
-        logs.innerText += `\ncapslock is ${caps ? "on" : "off"}`;
+    const $ = (id) => document.getElementById(id);
+    const fmt = (v) => (v === undefined ? "undefined" : JSON.stringify(v));
 
-        if (caps) {
-            document.getElementById('header').classList = ['capslock'];
-        } else {
-            document.getElementById('header').classList = [];
-        }
+    const nav = navigator;
+    const uad = nav.userAgentData;
+    const handlerSet = { Mac: "createMacHandlers", Linux: "createLinuxHandlers", Windows: "createWindowsHandlers" }[lib.os] ?? "none (library disabled)";
+
+    const infoLines = [
+        `os:       ${fmt(lib.os)}`,
+        `isMobile: ${fmt(lib.isMobile)}`,
+        `handlers: ${handlerSet}`,
+        ``,
+        `navigator.userAgentData present: ${uad !== undefined}`,
+        `navigator.userAgentData.platform: ${fmt(uad?.platform)}`,
+        `navigator.userAgentData.mobile:   ${fmt(uad?.mobile)}`,
+        `navigator.maxTouchPoints:         ${fmt(nav.maxTouchPoints)}`,
+        `navigator.oscpu:                  ${fmt(nav.oscpu)}`,
+        `navigator.platform:               ${fmt(nav.platform)}`,
+        `navigator.userAgent:              ${fmt(nav.userAgent)}`,
+    ];
+    $("info").textContent = infoLines.join("\n");
+
+    const logLines = [];
+    const t0 = performance.now();
+
+    function log(msg) {
+        const t = String(Math.round(performance.now() - t0)).padStart(7, " ");
+        logLines.push(`${t}ms  ${msg}`);
+        if (logLines.length > 300) logLines.shift();
+        $("logs").textContent = logLines.join("\n");
+        $("logs").scrollTop = $("logs").scrollHeight;
+    }
+
+    function showState(on) {
+        $("header").classList.toggle("capslock", on);
+    }
+
+    for (const type of ["keydown", "keyup"]) {
+        window.addEventListener(
+            type,
+            (e) => {
+                if (!(e instanceof KeyboardEvent)) {
+                    log(`${type.padEnd(7)} NOT a KeyboardEvent (${e.constructor.name}), library ignores it`);
+                    return;
+                }
+                if (e.repeat) return;
+                log(
+                    `${type.padEnd(7)} key=${fmt(e.key)} code=${fmt(e.code)} ` +
+                    `capsState=${e.getModifierState("CapsLock")} trusted=${e.isTrusted} ts=${e.timeStamp}`
+                );
+            },
+            { capture: true, passive: true }
+        );
+    }
+
+    let lastMouseState;
+    for (const type of ["mousedown", "mousemove", "wheel"]) {
+        window.addEventListener(
+            type,
+            (e) => {
+                const s = e.getModifierState("CapsLock");
+                if (s === lastMouseState) return;
+                lastMouseState = s;
+                log(`${type.padEnd(7)} capsState=${s} (mouse state changed) trusted=${e.isTrusted} ts=${e.timeStamp}`);
+            },
+            { capture: true, passive: true }
+        );
+    }
+
+    lib.onCapsLockChange((caps) => {
+        log(`>>> LIBRARY reports Caps Lock ${caps ? "ON" : "OFF"}`);
+        showState(caps);
     });
 
+    const initial = lib.isCapsLockOn?.() ?? false;
+    showState(initial);
+    log(`page loaded, library state: ${initial ? "ON" : "OFF"}`);
+
+    $("clear").addEventListener("click", () => {
+        logLines.length = 0;
+        $("logs").textContent = "";
+        lastMouseState = undefined;
+    });
+
+    $("copy").addEventListener("click", async () => {
+        const report = `${infoLines.join("\n")}\n\nEvent log:\n${logLines.join("\n")}`;
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(report);
+            ok = true;
+        } catch {
+            const ta = document.createElement("textarea");
+            ta.value = report;
+            document.body.appendChild(ta);
+            ta.select();
+            try { ok = document.execCommand("copy"); } catch {}
+            ta.remove();
+        }
+        $("copyStatus").textContent = ok ? "Copied." : "Copy failed. Select the text above manually.";
+    });
 </script>
-
-<body>
-    <h1 id="header">Caps-Lock is </h1>
-    Type some text or toggle Caps Lock...
-    <div id="text"></div>
-
-    <textarea></textarea><br />
-    <input type="username" autocomplete="current-username"><br />
-    <input type="password" autocomplete="current-password"><br /><br />
-    <h2>Logs</h2>
-    <pre id="logs"></pre>
 </body>
-
 </html>
